@@ -64,6 +64,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
 **Bold text** and *italic text* are supported.
 
+## Emphasis Edge Cases
+
+**BoldText** and *ItalicText* (no spaces after emphasis symbols)
+**Bold**Text and *Italic*Text (emphasis followed by letters)
+__BoldText__ and _ItalicText_ (underscore emphasis)
+__Bold__Text and _Italic_Text (underscore emphasis followed by letters)
+**Bold**123 and *Italic*456 (emphasis followed by numbers)
+
+## Unicode Support
+
+**굵은글씨**한글 and *기울임*한글 (Korean support)
+**粗体**中文 and *斜体*中文 (Chinese support)
+**太字**日本語 and *斜体*日本語 (Japanese support)
+
 ## Lists
 
 ### Unordered List
@@ -128,10 +142,35 @@ console.log(greet('World'));
         });
     }
 
+    // Preprocess markdown to handle emphasis symbols followed by letters without spaces
+    function preprocessEmphasis(md) {
+        // Handle cases where emphasis markers are followed by letters without spaces
+        // This fixes issues like **Bold**Text or *Italic*Text
+        // Now supports Unicode characters (Korean, Chinese, Japanese, etc.)
+        
+        // Unicode letter and number pattern - matches all Unicode letters and numbers
+        const unicodePattern = /[\p{L}\p{N}]/u;
+        
+        // Fix bold emphasis followed by Unicode letters/numbers: **text**letters -> **text** letters
+        md = md.replace(/\*\*([^*]+?)\*\*([\p{L}\p{N}])/gu, '**$1** $2');
+        
+        // Fix italic emphasis followed by Unicode letters/numbers: *text*letters -> *text* letters  
+        md = md.replace(/\*([^*]+?)\*([\p{L}\p{N}])/gu, '*$1* $2');
+        
+        // Fix underscore emphasis followed by Unicode letters/numbers: __text__letters -> __text__ letters
+        md = md.replace(/__([^_]+?)__([\p{L}\p{N}])/gu, '__$1__ $2');
+        
+        // Fix underscore italic followed by Unicode letters/numbers: _text_letters -> _text_ letters
+        md = md.replace(/_([^_]+?)_([\p{L}\p{N}])/gu, '_$1_ $2');
+        
+        return md;
+    }
+
     // Function to render markdown
     function renderMarkdown() {
         try {
             let markdownText = markdownInput.value;
+            markdownText = preprocessEmphasis(markdownText);
             markdownText = preprocessBlockMath(markdownText);
             currentHtml = marked.parse(markdownText);
             preview.innerHTML = currentHtml;
