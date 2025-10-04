@@ -68,6 +68,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
 **BoldText** and *ItalicText* (no spaces after emphasis symbols)
 **Bold**Text and *Italic*Text (emphasis followed by letters)
+**허필원(pilwon)**입니다 (Korean with parentheses)
+**Bold-text**here (English with hyphen)
+**Bold.text**here (English with period)
+
+## Test Cases
+
+**허필원(pilwon)**입니다
+**Bold**Text
+**한글**입니다
+
+## Emphasis Edge Cases
+
+**BoldText** and *ItalicText* (no spaces after emphasis symbols)
+**Bold**Text and *Italic*Text (emphasis followed by letters)
 __BoldText__ and _ItalicText_ (underscore emphasis)
 __Bold__Text and _Italic_Text (underscore emphasis followed by letters)
 **Bold**123 and *Italic*456 (emphasis followed by numbers)
@@ -142,37 +156,59 @@ console.log(greet('World'));
         });
     }
 
-    // Preprocess markdown to handle emphasis symbols followed by letters without spaces
-    function preprocessEmphasis(md) {
-        // Handle cases where emphasis markers are followed by letters without spaces
-        // This fixes issues like **Bold**Text or *Italic*Text
-        // Now supports Unicode characters (Korean, Chinese, Japanese, etc.)
-        
-        // Unicode letter and number pattern - matches all Unicode letters and numbers
-        const unicodePattern = /[\p{L}\p{N}]/u;
-        
-        // Fix bold emphasis followed by Unicode letters/numbers: **text**letters -> **text** letters
-        md = md.replace(/\*\*([^*]+?)\*\*([\p{L}\p{N}])/gu, '**$1** $2');
-        
-        // Fix italic emphasis followed by Unicode letters/numbers: *text*letters -> *text* letters  
-        md = md.replace(/\*([^*]+?)\*([\p{L}\p{N}])/gu, '*$1* $2');
-        
-        // Fix underscore emphasis followed by Unicode letters/numbers: __text__letters -> __text__ letters
-        md = md.replace(/__([^_]+?)__([\p{L}\p{N}])/gu, '__$1__ $2');
-        
-        // Fix underscore italic followed by Unicode letters/numbers: _text_letters -> _text_ letters
-        md = md.replace(/_([^_]+?)_([\p{L}\p{N}])/gu, '_$1_ $2');
-        
-        return md;
+    // Postprocess generated HTML to insert zero-width space after emphasis closing tags
+    // when immediately followed by a non-space and not the start of another HTML tag.
+    function postprocessEmphasisHtml(html) {
+        try {
+            // Insert \u200B (zero-width space) after </strong> or </em> when followed by a visible char
+            // This avoids altering the visual layout while preventing delimiter run issues.
+            return html
+                // After closing tags → add ZWSP if immediately followed by non-space/non-tag
+                .replace(/(<\/strong>)(?=[^\s<])/g, '$1\u200B')
+                .replace(/(<\/b>)(?=[^\s<])/g, '$1\u200B')
+                .replace(/(<\/em>)(?=[^\s<])/g, '$1\u200B')
+                .replace(/(<\/i>)(?=[^\s<])/g, '$1\u200B')
+                // Before opening tags → add ZWSP if immediately preceded by non-space and not '>'
+                .replace(/([^\s>])(<strong>)/g, '$1\u200B$2')
+                .replace(/([^\s>])(<b>)/g, '$1\u200B$2')
+                .replace(/([^\s>])(<em>)/g, '$1\u200B$2')
+                .replace(/([^\s>])(<i>)/g, '$1\u200B$2');
+        } catch (_e) {
+            return html;
+        }
     }
+
+    // Preprocess markdown to help parsers close emphasis when the last char inside
+    // is punctuation and the text after the closing marker starts immediately.
+    // Example problematic: "**허필원 (Pilwon Hur)**입니다" → insert ZWSP before the closing **
+    function preprocessEmphasisClosers(md) {
+        try {
+            // Insert \u200B AFTER closing markers when previous char is punctuation
+            // and the next char after the marker is a letter/number.
+            // This helps the parser close emphasis without altering visible layout.
+            // Bold **
+            md = md.replace(/(\p{P})(\*\*)(?=[\p{L}\p{N}])/gu, '$1$2\u200B');
+            // Italic *
+            md = md.replace(/(\p{P})(\*)(?=[\p{L}\p{N}])/gu, '$1$2\u200B');
+            // Bold __
+            md = md.replace(/(\p{P})(__)(?=[\p{L}\p{N}])/gu, '$1$2\u200B');
+            // Italic _
+            md = md.replace(/(\p{P})(_)(?=[\p{L}\p{N}])/gu, '$1$2\u200B');
+            return md;
+        } catch (_e) {
+            return md;
+        }
+    }
+
 
     // Function to render markdown
     function renderMarkdown() {
         try {
             let markdownText = markdownInput.value;
-            markdownText = preprocessEmphasis(markdownText);
+            markdownText = preprocessEmphasisClosers(markdownText);
             markdownText = preprocessBlockMath(markdownText);
             currentHtml = marked.parse(markdownText);
+            currentHtml = postprocessEmphasisHtml(currentHtml);
             preview.innerHTML = currentHtml;
             
             // Apply syntax highlighting only if library is available and not already highlighted
